@@ -186,6 +186,8 @@ verbose: rule script-injection: 1 collected, 0 reported
 verbose: rule unpinned-reference: 2 collected, 0 reported
 ```
 
+JSON results list the plugins and tools in `providers` and every rule that ran in `rules`. See [analyzer coverage](results.md#analyzer-coverage).
+
 `--offline` blocks network requests for every command. Download dependencies before you disconnect:
 
 ```sh
