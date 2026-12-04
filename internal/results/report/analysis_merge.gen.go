@@ -16,4 +16,5 @@ func appendAnalysis(dst *Analysis, part Analysis) {
 	dst.InlineSuppressions = append(dst.InlineSuppressions, part.InlineSuppressions...)
 	dst.Providers = append(dst.Providers, part.Providers...)
 	dst.RuleSelections = append(dst.RuleSelections, part.RuleSelections...)
+	dst.ExperimentalSettings = append(dst.ExperimentalSettings, part.ExperimentalSettings...)
 }
