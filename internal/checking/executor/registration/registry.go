@@ -79,6 +79,7 @@ var All = []*define.Rule{
 	suspicious.EmptyRunRule,
 	security.UnpinnedReferenceRule,
 	conventions.JobTimeoutRule,
+	conventions.ExcessiveMacOSRunnerUsageRule,
 	security.CacheWriteUntrustedRule,
 	security.CacheCallUnrestrictedRule,
 	correctness.CacheOperationRule,
