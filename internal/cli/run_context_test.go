@@ -52,12 +52,7 @@ func TestWriteRunContextRendersEveryFact(t *testing.T) {
 		},
 		Flags:    assembly.ResultFlags{Strict: true, Experimental: new(true)},
 		RulesRun: 41,
-		RuleSelections: []assembly.RuleSelectionGroup{
-			{Maturity: "stable", Level: "on", Source: "--strict", Rules: []string{"expression", "script-injection"}},
-			{Maturity: "stable", Level: "error", Source: "lint.rules.security.unpinned-reference", Rules: []string{"unpinned-reference"}},
-			{Maturity: "nursery", Level: "warn", Source: "--experimental=true", Rules: []string{"errexit-status"}},
-		},
-		Rules: []assembly.RuleOutcome{{Rule: "script-injection", Collected: 1, Reported: 1}, {Rule: "unpinned-reference", Collected: 2, Reported: 0}},
+		Rules:    []assembly.RuleOutcome{{Rule: "script-injection", Collected: 1, Reported: 1}, {Rule: "unpinned-reference", Collected: 2, Reported: 0}},
 	}
 	var out bytes.Buffer
 	if err := writeRunContext(&out, run); err != nil {
@@ -85,9 +80,6 @@ verbose: network: online, GitHub token from GH_TOKEN, cache /cache/actionlint
 verbose: network requests: 3 attempts, 1 failed; metadata cache: 12 hits, 2 misses; resolver cache hits: 4
 verbose: remote metadata: 12 available, 2 unavailable (cache-miss 2)
 verbose: flags: strict=true experimental=true no-ignore=false; rules run: 41
-verbose: rules at on from --strict (stable): expression, script-injection
-verbose: rules at error from lint.rules.security.unpinned-reference (stable): unpinned-reference
-verbose: rules at warn from --experimental=true (nursery): errexit-status
 verbose: rule script-injection: 1 collected, 1 reported
 verbose: rule unpinned-reference: 2 collected, 0 reported
 `
@@ -111,6 +103,83 @@ verbose: flags: strict=false experimental=unset no-ignore=false; rules run: 0
 `
 	if got := out.String(); got != want {
 		t.Fatalf("run context:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestCheckVerboseExplainsRunContext(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	workflow := []byte(`name: Test
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # actionlint:ignore-next-line script-injection
+      - run: echo "${{ github.event.head_commit.message }}"
+`)
+	path := filepath.Join(dir, "workflow.yml")
+	if err := os.WriteFile(path, workflow, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dir, "actionlint.yaml")
+	if err := os.WriteFile(config, []byte("lint:\n  rules:\n    security:\n      unpinned-reference: error\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	command := Command{Stdout: &out, Stderr: &stderr, Acquisition: dependencycache.Acquisition{UserCacheDir: t.TempDir()}}
+	args := []string{"actionlint", "check", "--verbose", "--offline", "--config", config, "--no-tool=shellcheck", "--no-tool=ruff", "--ignore", "unpinned-reference", path}
+	if status := command.MainContext(t.Context(), args); status != 0 {
+		t.Fatalf("status=%d stdout=%s stderr=%s", status, &out, &stderr)
+	}
+	log := stderr.String()
+	for _, want := range []string{
+		"verbose: file: " + path + " sha256:" + sha256hex.Digest(workflow)[:12] + "\n",
+		"verbose:   config file: " + config + " sha256:",
+		"verbose:   setting: /lint/rules/security/unpinned-reference/level = \"error\" (" + config + ":4)\n",
+		"verbose: ignore: --ignore unpinned-reference\n",
+		"verbose: ignore: inline script-injection (" + path + ":9)\n",
+		"verbose: tool: ruff inactive (disabled by --no-tool or disable-tools)\n",
+		"verbose: tool: shellcheck inactive (disabled by --no-tool or disable-tools)\n",
+		"verbose: network: offline, GitHub token none, cache ",
+		"verbose: remote metadata: 0 available, 1 unavailable (offline 1)\n",
+		"verbose: flags: strict=false experimental=unset (effective false) no-ignore=false; rules run: ",
+		"verbose: rules at error from lint.rules.security.unpinned-reference (stable): unpinned-reference\n",
+		"verbose: rule script-injection: 1 collected, 0 reported\n",
+		"verbose: rule unpinned-reference: 1 collected, 0 reported\n",
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("verbose log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
+func TestWriteRunContextGroupsRuleSelections(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	run := assembly.RunContext{
+		Flags:    assembly.ResultFlags{Experimental: new(true)},
+		RulesRun: 4,
+		RuleSelections: []assembly.RuleSelectionGroup{
+			{Maturity: "stable", Level: "on", Source: "--strict", Rules: []string{"expression", "script-injection"}},
+			{Maturity: "stable", Level: "error", Source: "lint.rules.security.unpinned-reference", Rules: []string{"unpinned-reference"}},
+			{Maturity: "nursery", Level: "warn", Source: "--experimental=true", Rules: []string{"errexit-status"}},
+		},
+		Rules: []assembly.RuleOutcome{{Rule: "script-injection", Collected: 1, Reported: 1}},
+	}
+	if err := writeRunContext(&out, run); err != nil {
+		t.Fatal(err)
+	}
+	want := `verbose: flags: strict=false experimental=true no-ignore=false; rules run: 4
+verbose: rules at on from --strict (stable): expression, script-injection
+verbose: rules at error from lint.rules.security.unpinned-reference (stable): unpinned-reference
+verbose: rules at warn from --experimental=true (nursery): errexit-status
+verbose: rule script-injection: 1 collected, 1 reported
+`
+	if !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("run context lacks the rule selection lines:\n%s\nwant suffix:\n%s", &out, want)
 	}
 }
 
@@ -171,56 +240,6 @@ runs:
 			if !strings.Contains(log, want) {
 				t.Errorf("%v: verbose log lacks %q:\n%s", tc.flags, want, log)
 			}
-		}
-	}
-}
-
-func TestCheckVerboseExplainsRunContext(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	workflow := []byte(`name: Test
-on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # actionlint:ignore-next-line script-injection
-      - run: echo "${{ github.event.head_commit.message }}"
-`)
-	path := filepath.Join(dir, "workflow.yml")
-	if err := os.WriteFile(path, workflow, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	config := filepath.Join(dir, "actionlint.yaml")
-	if err := os.WriteFile(config, []byte("lint:\n  rules:\n    security:\n      unpinned-reference: error\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var out, stderr bytes.Buffer
-	command := Command{Stdout: &out, Stderr: &stderr, Acquisition: dependencycache.Acquisition{UserCacheDir: t.TempDir()}}
-	args := []string{"actionlint", "check", "--verbose", "--offline", "--config", config, "--no-tool=shellcheck", "--no-tool=ruff", "--ignore", "unpinned-reference", path}
-	if status := command.MainContext(t.Context(), args); status != 0 {
-		t.Fatalf("status=%d stdout=%s stderr=%s", status, &out, &stderr)
-	}
-	log := stderr.String()
-	for _, want := range []string{
-		"verbose: file: " + path + " sha256:" + sha256hex.Digest(workflow)[:12] + "\n",
-		"verbose:   config file: " + config + " sha256:",
-		"verbose:   setting: /lint/rules/security/unpinned-reference/level = \"error\" (" + config + ":4)\n",
-		"verbose: ignore: --ignore unpinned-reference\n",
-		"verbose: ignore: inline script-injection (" + path + ":9)\n",
-		"verbose: tool: ruff inactive (disabled by --no-tool or disable-tools)\n",
-		"verbose: tool: shellcheck inactive (disabled by --no-tool or disable-tools)\n",
-		"verbose: network: offline, GitHub token none, cache ",
-		"verbose: remote metadata: 0 available, 1 unavailable (offline 1)\n",
-		"verbose: flags: strict=false experimental=unset (effective false) no-ignore=false; rules run: ",
-		"verbose: rules at error from lint.rules.security.unpinned-reference (stable): unpinned-reference\n",
-		"verbose: rule script-injection: 1 collected, 0 reported\n",
-		"verbose: rule unpinned-reference: 1 collected, 0 reported\n",
-	} {
-		if !strings.Contains(log, want) {
-			t.Errorf("verbose log lacks %q:\n%s", want, log)
 		}
 	}
 }

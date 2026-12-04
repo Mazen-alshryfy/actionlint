@@ -165,8 +165,12 @@ names a step that uses the action, with the step's position and its `uses:` valu
 
 `--help --json` describes commands, flags and exit codes. `version --json` prints build metadata.
 
-`--verbose` and `--debug` log the inputs and settings behind the findings. Compare these lines when
-two runs disagree:
+`--verbose` and `--debug` log the inputs and settings behind the findings. Each `rules at` line
+groups the rules that ran by maturity, effective level and the setting that chose the level.
+`default` marks a rule at its declared default level. Without `--experimental`, the `flags` line
+shows the effective nursery selection, such as
+`experimental=unset (effective true from lint.experimental)`. Compare these lines when two runs
+disagree:
 
 ```text
 verbose: repository: /src/app at HEAD 4addf20f4554 (dirty, 2 changed paths)
@@ -190,11 +194,6 @@ verbose: rules at warn from --experimental=true (nursery): errexit-status
 verbose: rule script-injection: 1 collected, 0 reported
 verbose: rule unpinned-reference: 2 collected, 0 reported
 ```
-
-Each `rules at` line groups the rules that ran by maturity, effective level and the setting that
-chose the level. `default` marks a rule at its declared default level. Without `--experimental`,
-the `flags` line shows the effective nursery selection, such as
-`experimental=unset (effective true from lint.experimental)`.
 
 `--offline` blocks network requests for every command. Download dependencies before you disconnect:
 

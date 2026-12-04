@@ -31,11 +31,11 @@ type Analysis struct {
 	// CollectedByRule counts, per rule that ran, the findings collected before
 	// inline suppressions, rule levels and ignore settings were applied.
 	CollectedByRule []RuleCollection `merge:"append"`
-	RuleSelections  []RuleSelection  `merge:"append"`
 	// InlineSuppressions lists the rules that inline directives in analyzed
 	// sources name, whether or not a finding matched them.
 	InlineSuppressions []InlineSuppression `merge:"append"`
 	Providers          []ProviderStatus    `merge:"append"`
+	RuleSelections     []RuleSelection     `merge:"append"`
 }
 
 // LintedFile identifies one entry document by its selected path and the
@@ -49,13 +49,6 @@ type RuleCollection struct {
 	Rule      string
 	Findings  int
 	Completed int
-}
-
-type RuleSelection struct {
-	Rule     string
-	Maturity string
-	Level    string
-	Source   string
 }
 
 // InlineSuppression is one rule named by an inline suppression directive.
@@ -106,4 +99,11 @@ type CapturedSource struct {
 	Coordinates          sourcetext.Coordinates
 	CoordinatesAvailable bool
 	Content              []byte
+}
+
+type RuleSelection struct {
+	Rule     string
+	Maturity string
+	Level    string
+	Source   string
 }
