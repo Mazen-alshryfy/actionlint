@@ -7,6 +7,69 @@ Configuration is optional. actionlint reads the first of `actionlint.yaml`, `act
 `actionlint config init --toml` creates `.github/actionlint.toml`. `--json`, `--jsonc`, `--yaml` and `--yml` select other formats, and YAML is the
 default. Both `.json` and `.jsonc` files accept comments and trailing commas.
 
+## Configuration file discovery
+
+actionlint chooses the configuration for each input in this order:
+
+1. `--no-config` or `ACTIONLINT_NO_CONFIG=true` selects no configuration file.
+2. `--config PATH` or `ACTIONLINT_CONFIG=PATH` applies one file to every input. A relative `PATH` resolves against the
+   current directory.
+3. Otherwise, actionlint finds the repository root of the input and reads the first existing file from this list:
+   `.github/actionlint.yaml`, `.github/actionlint.yml`, `.github/actionlint.json`, `.github/actionlint.jsonc`,
+   `.github/actionlint.toml`.
+
+The repository root is the nearest directory that contains a `.git` directory or `.git` file. The search starts at the
+input path and ends at the file system root. On Windows, it ends at the root of the drive or network share. An input
+outside any repository has no configuration file.
+
+| Input                       | Search starts at                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| No path arguments           | The current directory                                                                 |
+| File or directory path      | The path as written. A relative path resolves against the current directory first.    |
+| `-` with `--stdin-filename` | The `--stdin-filename` path. When that path does not exist, stdin has no config file. |
+| `-` alone                   | No search. stdin has no config file.                                                  |
+
+Each repository uses its own file. A nested repository, Git worktree or submodule with its own `.git` entry uses the
+file in its own `.github` directory. A symbolic link to a workflow in another repository uses the configuration of the
+repository that contains the link.
+
+`actionlint config path` prints the selected file. `config show`, `config validate` and `doctor` start the search at
+the current directory.
+
+### Errors and several candidate files
+
+actionlint skips a candidate name that does not exist. A symbolic link to a missing target also counts as missing.
+
+actionlint reads only the first existing candidate. It leaves later candidates unread, including invalid ones. For
+example, with a valid `actionlint.yaml` and an invalid `actionlint.toml`, `actionlint config validate` reports
+`actionlint.yaml` as valid.
+
+These errors in the first existing candidate stop the run with exit status 3:
+
+- The file contains invalid syntax or a setting with an invalid value. An unknown key produces a warning instead.
+- The file or its directory denies read access. The message contains `permission denied`.
+- The candidate name belongs to a directory.
+
+### Symbolic links
+
+actionlint follows a symbolic link at a candidate name. Messages show the path of the link. Relative `extends` entries
+resolve against the directory that contains the link.
+
+A linked configuration file that declares `plugins` stops the run with exit status 3. A `.github` directory that is a
+symbolic link also stops the run with exit status 3. The message contains `symlink refused`.
+
+### File name case
+
+actionlint opens the lowercase candidate names. The file system decides whether another spelling matches. On a
+case-insensitive file system, such as the macOS and Windows defaults, `.github/ActionLint.YAML` matches
+`actionlint.yaml`, and messages show the lowercase path. On a case-sensitive file system, such as the Linux default,
+actionlint ignores `.github/ActionLint.YAML`.
+
+### Windows paths
+
+On Windows, `--config`, `ACTIONLINT_CONFIG`, `--stdin-filename` and input paths accept backslashes, forward slashes or
+both.
+
 ## Configuration file
 
 ```yaml
